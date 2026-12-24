@@ -17,13 +17,19 @@ This VS Code Spice extension provides language support for the [Spice programmin
 
 ## Features
 - Syntax highlighting
-- Syntax error detection
+- Errors and warnings of the compiler
 - Snippet support
 - Formatting with the formatter of the Spice compiler (`spice format`)
 
+## Language server
+The extension starts the language server of the Spice compiler (`spice lsp`). It reports the errors and warnings of the
+compiler when you open or save a file.
+
+After updating the compiler, run the command "Spice: Restart Language Server".
+
 ## Formatting
-The extension formats Spice files with the "Format Document" command (<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>) by
-running `spice format -`. To format on save, enable it for Spice files in your `settings.json`:
+The extension formats Spice files with the "Format Document" command (<kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>). To
+format on save, enable it for Spice files in your `settings.json`:
 
 ```json
 "[spice]": {
@@ -31,11 +37,18 @@ running `spice format -`. To format on save, enable it for Spice files in your `
 }
 ```
 
-The formatter needs a Spice compiler, that provides the `format` subcommand. If it is not on your `PATH`, set the path to it:
+## Compiler
+The extension needs a Spice compiler. If it is not on your `PATH`, set the path to it:
 
 | Setting              | Default | Description                           |
 |----------------------|---------|---------------------------------------|
 | `spice.compilerPath` | `spice` | Path to the Spice compiler executable |
+
+A compiler without the language server is only used for formatting with `spice format`. So is one, whose language server
+fails to start.
+
+There is one language server for the whole window. In a workspace with several folders, it runs the compiler that is set
+for the first folder, also for the files of the other folders.
 
 ## Contribute to the project
 If you want to contribute to this project, please ensure you comply with the [contribution guidelines](https://github.com/spicelang/vscode-spice/blob/main/CONTRIBUTING.md).

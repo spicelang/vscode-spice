@@ -3,9 +3,7 @@
 import { spawn } from "child_process";
 import * as path from "path";
 import vscode = require("vscode");
-
-const SPICE_LANGUAGE_ID = "spice";
-const DEFAULT_COMPILER_PATH = "spice";
+import { getCompilerPath } from "./compiler";
 
 /**
  * Formats Spice documents with the formatter of the Spice compiler. 'spice format -' reads the source code from stdin and
@@ -68,20 +66,6 @@ export class SpiceFormattingProvider implements vscode.DocumentFormattingEditPro
 class CompilerNotFoundError extends Error {}
 
 /**
- * Get the path of the Spice compiler from the settings
- *
- * @param uri URI of the document to format. Needed to honor the settings of its folder in multi-root workspaces
- * @returns Path of the compiler executable
- */
-function getCompilerPath(uri: vscode.Uri): string {
-  const configuredPath = vscode.workspace
-    .getConfiguration("spice", uri)
-    .get<string>("compilerPath", DEFAULT_COMPILER_PATH)
-    .trim();
-  return configuredPath.length > 0 ? configuredPath : DEFAULT_COMPILER_PATH;
-}
-
-/**
  * Run 'spice format -' with the given source code
  *
  * @param compilerPath Path of the Spice compiler executable
@@ -130,11 +114,12 @@ function runFormatter(
  * Register the formatter for Spice documents
  *
  * @param outputChannel Output channel for the formatter errors
+ * @param selector Documents, that the formatter is responsible for
  * @returns Disposable, that unregisters the formatter
  */
-export function registerFormatter(outputChannel: vscode.OutputChannel): vscode.Disposable {
-  return vscode.languages.registerDocumentFormattingEditProvider(
-    { language: SPICE_LANGUAGE_ID },
-    new SpiceFormattingProvider(outputChannel)
-  );
+export function registerFormatter(
+  outputChannel: vscode.OutputChannel,
+  selector: vscode.DocumentSelector
+): vscode.Disposable {
+  return vscode.languages.registerDocumentFormattingEditProvider(selector, new SpiceFormattingProvider(outputChannel));
 }
