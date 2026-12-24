@@ -57,6 +57,13 @@
                 "path": "./snippets/spice.json"
             }
         ],
+        "commands": [
+            {
+                "command": "spice.restartLanguageServer",
+                "title": "Restart Language Server",
+                "category": "Spice"
+            }
+        ],
         "configuration": {
             "title": "Spice",
             "properties": {
@@ -64,7 +71,7 @@
                     "type": "string",
                     "default": "spice",
                     "scope": "machine-overridable",
-                    "markdownDescription": "Path to the Spice compiler executable. The extension formats Spice files with `spice format`, so the compiler has to be a version, that provides the `format` subcommand. Defaults to `spice` from the `PATH`."
+                    "markdownDescription": "Path to the Spice compiler executable. Diagnostics need a compiler with the language server (`spice lsp`). Older compilers are only used for formatting with `spice format`. Defaults to `spice` from the `PATH`."
                 }
             }
         }
@@ -91,5 +98,8 @@
     },
     "activationEvents": [
         "workspaceContains:**/*.spice"
-    ]
+    ],
+    "dependencies": {
+        "vscode-languageclient": "^9.0.1"
+    }
 }
