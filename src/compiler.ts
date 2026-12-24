@@ -25,8 +25,14 @@ export function getCompilerPath(uri?: vscode.Uri): string {
  */
 export enum CompilerSupport {
   NotFound,
+  ProbeFailed,
   NoLanguageServer,
   LanguageServer,
+}
+
+export interface ProbeResult {
+  support: CompilerSupport;
+  reason?: string; // Set, if the probe failed
 }
 
 /**
@@ -35,15 +41,23 @@ export enum CompilerSupport {
  * @param compilerPath Path of the Spice compiler executable
  * @returns Support of the compiler
  */
-export function probeCompiler(compilerPath: string): Promise<CompilerSupport> {
+export function probeCompiler(compilerPath: string): Promise<ProbeResult> {
+  // SIGKILL, as a process can ignore the default signal, which would leave the probe pending
+  const options = { timeout: PROBE_TIMEOUT_MS, killSignal: "SIGKILL" as const };
   return new Promise((resolve) => {
-    execFile(compilerPath, ["lsp", "--help"], { timeout: PROBE_TIMEOUT_MS }, (error) => {
+    execFile(compilerPath, ["lsp", "--help"], options, (error) => {
       if (!error) {
-        resolve(CompilerSupport.LanguageServer);
-        return;
+        resolve({ support: CompilerSupport.LanguageServer });
+      } else if (error.killed) {
+        const reason = `It did not finish within ${PROBE_TIMEOUT_MS / 1000} s`;
+        resolve({ support: CompilerSupport.ProbeFailed, reason });
+      } else if (typeof error.code === "number") {
+        resolve({ support: CompilerSupport.NoLanguageServer });
+      } else if (error.code === "ENOENT") {
+        resolve({ support: CompilerSupport.NotFound });
+      } else {
+        resolve({ support: CompilerSupport.ProbeFailed, reason: error.message });
       }
-      // A number is the exit code of the compiler, anything else means, that it could not be started
-      resolve(typeof error.code === "number" ? CompilerSupport.NoLanguageServer : CompilerSupport.NotFound);
     });
   });
 }

@@ -1,13 +1,13 @@
 "use strict";
 
-import { LanguageClient } from "vscode-languageclient/node";
 import vscode = require("vscode");
 import { CompilerSupport, getCompilerPath, probeCompiler } from "./compiler";
 import { registerFormatter } from "./formatter";
-import { createLanguageClient } from "./languageClient";
+import { SpiceLanguageServer } from "./languageClient";
 
-let client: LanguageClient | undefined;
-let formatter: vscode.Disposable | undefined;
+let server: SpiceLanguageServer | undefined;
+let formatters: vscode.Disposable[] = []; // Formatters, that run 'spice format'
+const formatterSchemes = new Set<string>();
 let pendingRestart: Promise<void> = Promise.resolve();
 
 export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
@@ -23,10 +23,19 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
     })
   );
 
+  ctx.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (server) {
+        registerSchemeFormatter(outputChannel, document);
+      }
+    })
+  );
+
   await restart(outputChannel);
 }
 
 export function deactivate(): Promise<void> {
+  server?.abort();
   pendingRestart = pendingRestart.then(stop);
   return pendingRestart;
 }
@@ -35,13 +44,16 @@ export function deactivate(): Promise<void> {
  * (Re-)start the language support. Restarts run one after another
  */
 function restart(outputChannel: vscode.OutputChannel): Promise<void> {
+  server?.abort();
   pendingRestart = pendingRestart
-    .then(stop)
+    .then(() => stop().catch((error) => logError(outputChannel, error)))
     .then(() => start(outputChannel))
-    .catch((error) => {
-      outputChannel.appendLine(error instanceof Error ? error.message : String(error));
-    });
+    .catch((error) => logError(outputChannel, error));
   return pendingRestart;
+}
+
+function logError(outputChannel: vscode.OutputChannel, error: unknown): void {
+  outputChannel.appendLine(error instanceof Error ? error.message : String(error));
 }
 
 /**
@@ -49,30 +61,50 @@ function restart(outputChannel: vscode.OutputChannel): Promise<void> {
  */
 async function start(outputChannel: vscode.OutputChannel): Promise<void> {
   const compilerPath = getCompilerPath(vscode.workspace.workspaceFolders?.[0]?.uri);
-  const support = await probeCompiler(compilerPath);
+  const { support, reason } = await probeCompiler(compilerPath);
   if (support !== CompilerSupport.LanguageServer) {
     if (support === CompilerSupport.NoLanguageServer) {
       outputChannel.appendLine(
         `'${compilerPath}' has no language server, so there are no diagnostics. Update Spice to get them.`
       );
+    } else if (support === CompilerSupport.ProbeFailed) {
+      outputChannel.appendLine(`Failed to run '${compilerPath}': ${reason}`);
     }
-    formatter = registerFormatter(outputChannel, [{ language: "spice" }]);
+    formatters.push(registerFormatter(outputChannel, [{ language: "spice" }]));
     return;
   }
 
-  // The server does not know documents, that are not saved to a file yet
-  formatter = registerFormatter(outputChannel, [{ scheme: "untitled", language: "spice" }]);
-  client = createLanguageClient(compilerPath, outputChannel);
-  await client.start();
+  const useFormatCommand = () => {
+    formatters.push(registerFormatter(outputChannel, [{ language: "spice" }]));
+  };
+  server = new SpiceLanguageServer(compilerPath, outputChannel, useFormatCommand);
+  try {
+    await server.start();
+  } catch (error) {
+    server = undefined;
+    useFormatCommand();
+    throw error;
+  }
+  vscode.workspace.textDocuments.forEach((document) => registerSchemeFormatter(outputChannel, document));
+}
+
+/**
+ * The server only knows files on disk. Format documents of other schemes, e.g. unsaved ones, with 'spice format'
+ */
+function registerSchemeFormatter(outputChannel: vscode.OutputChannel, document: vscode.TextDocument): void {
+  const scheme = document.uri.scheme;
+  if (document.languageId !== "spice" || scheme === "file" || formatterSchemes.has(scheme)) {
+    return;
+  }
+  formatterSchemes.add(scheme);
+  formatters.push(registerFormatter(outputChannel, [{ scheme, language: "spice" }]));
 }
 
 async function stop(): Promise<void> {
-  formatter?.dispose();
-  formatter = undefined;
-  const runningClient = client;
-  client = undefined;
-  // A client, that failed to start, cannot be stopped
-  if (runningClient?.needsStop()) {
-    await runningClient.stop();
-  }
+  formatters.forEach((formatter) => formatter.dispose());
+  formatters = [];
+  formatterSchemes.clear();
+  const runningServer = server;
+  server = undefined;
+  await runningServer?.stop();
 }

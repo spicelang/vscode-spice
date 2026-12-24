@@ -44,7 +44,11 @@ The extension needs a Spice compiler. If it is not on your `PATH`, set the path 
 |----------------------|---------|---------------------------------------|
 | `spice.compilerPath` | `spice` | Path to the Spice compiler executable |
 
-A compiler without the language server is only used for formatting with `spice format`.
+A compiler without the language server is only used for formatting with `spice format`. So is one, whose language server
+fails to start.
+
+There is one language server for the whole window. In a workspace with several folders, it runs the compiler that is set
+for the first folder, also for the files of the other folders.
 
 ## Contribute to the project
 If you want to contribute to this project, please ensure you comply with the [contribution guidelines](https://github.com/spicelang/vscode-spice/blob/main/CONTRIBUTING.md).
