@@ -12,7 +12,7 @@ import { getCompilerPath } from "./compiler";
 export class SpiceFormattingProvider implements vscode.DocumentFormattingEditProvider {
   private compilerNotFoundReported = false;
 
-  constructor(private readonly outputChannel: vscode.OutputChannel) {}
+  constructor(private readonly outputChannel: vscode.LogOutputChannel) {}
 
   async provideDocumentFormattingEdits(
     document: vscode.TextDocument,
@@ -55,7 +55,7 @@ export class SpiceFormattingProvider implements vscode.DocumentFormattingEditPro
     // Usually a syntax error in the document. Show it in the status bar instead of a notification, as the user might still
     // be typing
     const message = error instanceof Error ? error.message : String(error);
-    this.outputChannel.appendLine(message);
+    this.outputChannel.error(message);
     vscode.window.setStatusBarMessage("$(warning) Spice: Formatting failed, see the 'Spice' output for details", 5000);
   }
 }
@@ -118,7 +118,7 @@ function runFormatter(
  * @returns Disposable, that unregisters the formatter
  */
 export function registerFormatter(
-  outputChannel: vscode.OutputChannel,
+  outputChannel: vscode.LogOutputChannel,
   selector: vscode.DocumentSelector
 ): vscode.Disposable {
   return vscode.languages.registerDocumentFormattingEditProvider(selector, new SpiceFormattingProvider(outputChannel));

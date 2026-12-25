@@ -53,7 +53,7 @@ function restart(outputChannel: vscode.LogOutputChannel): Promise<void> {
 }
 
 function logError(outputChannel: vscode.LogOutputChannel, error: unknown): void {
-  outputChannel.appendLine(error instanceof Error ? error.message : String(error));
+  outputChannel.error(error instanceof Error ? error.message : String(error));
 }
 
 /**
@@ -64,11 +64,11 @@ async function start(outputChannel: vscode.LogOutputChannel): Promise<void> {
   const { support, reason } = await probeCompiler(compilerPath);
   if (support !== CompilerSupport.LanguageServer) {
     if (support === CompilerSupport.NoLanguageServer) {
-      outputChannel.appendLine(
+      outputChannel.warn(
         `'${compilerPath}' has no language server, so there are no diagnostics. Update Spice to get them.`
       );
     } else if (support === CompilerSupport.ProbeFailed) {
-      outputChannel.appendLine(`Failed to run '${compilerPath}': ${reason}`);
+      outputChannel.error(`Failed to run '${compilerPath}': ${reason}`);
     }
     formatters.push(registerFormatter(outputChannel, [{ language: "spice" }]));
     return;
