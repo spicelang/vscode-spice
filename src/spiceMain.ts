@@ -11,7 +11,7 @@ const formatterSchemes = new Set<string>();
 let pendingRestart: Promise<void> = Promise.resolve();
 
 export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
-  const outputChannel = vscode.window.createOutputChannel("Spice");
+  const outputChannel = vscode.window.createOutputChannel("Spice", { log: true });
   ctx.subscriptions.push(outputChannel);
 
   ctx.subscriptions.push(vscode.commands.registerCommand("spice.restartLanguageServer", () => restart(outputChannel)));
@@ -43,7 +43,7 @@ export function deactivate(): Promise<void> {
 /**
  * (Re-)start the language support. Restarts run one after another
  */
-function restart(outputChannel: vscode.OutputChannel): Promise<void> {
+function restart(outputChannel: vscode.LogOutputChannel): Promise<void> {
   server?.abort();
   pendingRestart = pendingRestart
     .then(() => stop().catch((error) => logError(outputChannel, error)))
@@ -52,14 +52,14 @@ function restart(outputChannel: vscode.OutputChannel): Promise<void> {
   return pendingRestart;
 }
 
-function logError(outputChannel: vscode.OutputChannel, error: unknown): void {
+function logError(outputChannel: vscode.LogOutputChannel, error: unknown): void {
   outputChannel.appendLine(error instanceof Error ? error.message : String(error));
 }
 
 /**
  * Start the language server. Without one, only format with 'spice format', which also reports a missing compiler
  */
-async function start(outputChannel: vscode.OutputChannel): Promise<void> {
+async function start(outputChannel: vscode.LogOutputChannel): Promise<void> {
   const compilerPath = getCompilerPath(vscode.workspace.workspaceFolders?.[0]?.uri);
   const { support, reason } = await probeCompiler(compilerPath);
   if (support !== CompilerSupport.LanguageServer) {
@@ -91,7 +91,7 @@ async function start(outputChannel: vscode.OutputChannel): Promise<void> {
 /**
  * The server only knows files on disk. Format documents of other schemes, e.g. unsaved ones, with 'spice format'
  */
-function registerSchemeFormatter(outputChannel: vscode.OutputChannel, document: vscode.TextDocument): void {
+function registerSchemeFormatter(outputChannel: vscode.LogOutputChannel, document: vscode.TextDocument): void {
   const scheme = document.uri.scheme;
   if (document.languageId !== "spice" || scheme === "file" || formatterSchemes.has(scheme)) {
     return;

@@ -22,7 +22,7 @@ export class SpiceLanguageServer {
    * @param outputChannel Output channel for the logs of the server
    * @param onGiveUp Called, if the server crashes too often to be restarted again
    */
-  constructor(compilerPath: string, outputChannel: vscode.OutputChannel, onGiveUp: () => void) {
+  constructor(compilerPath: string, outputChannel: vscode.LogOutputChannel, onGiveUp: () => void) {
     // Spawn the process here, to be able to kill it, if it does not answer
     const serverOptions: ServerOptions = () => this.spawnServer(compilerPath);
     const clientOptions: LanguageClientOptions = {
