@@ -1,204 +1,340 @@
-// File open modes
-const string MODE_READ                  = "r";
-const string MODE_WRITE                 = "w";
-const string MODE_APPEND                = "a";
-const string MODE_READ_WRITE            = "r+";
-const string MODE_READ_WRITE_OVERWRITE  = "w+";
-const string MODE_READ_WRITE_APPEND     = "a+";
+#![core.compiler.requiresOs]
 
-const int MODE_CREATE   = 64; // Decimal for octal: 100
-const int MODE_RDWR     = 2;  // Decimal for octal: 2
-
-const int F_OK = 0; // File existence
-const int X_OK = 1; // Can execute
-const int W_OK = 2; // Can write
-const int R_OK = 4; // Can read
-
-const int EOF = -1;
-
-const int SEEK_SET = 0;
-const int SEEK_CUR = 1;
-const int SEEK_END = 2;
-
-type FilePtr struct {
-    byte* ptr
-}
-
-type File struct {
-    FilePtr* filePtr
-}
+// Std imports
+import "std/time/time";
+import "std/type/type-conversion";
+import "std/io/impl/terminal_native";
 
 // Link external functions
-ext f<int> open(string, int, ...);
-ext f<FilePtr*> fopen(string, string);
-ext f<int> fclose(FilePtr*);
-ext f<int> fgetc(FilePtr*);
-ext f<int> fputc(int, FilePtr*);
-ext f<int> fputs(string, FilePtr*);
-ext f<int> access(string, int);
-ext f<int> fseek(FilePtr*, long, int);
-ext f<long> ftell(FilePtr*);
+ext f<int> fflush(byte* /*stream*/);
+
+// Constants
+public const unsigned int DEFAULT_PROGRESS_BAR_WIDTH = 40;
+const int STDOUT_FD = 1;
+const long MIN_REDRAW_INTERVAL_MICROS = 100000l; // Redraw at most every 100 ms, unless the percentage changes
 
 /**
- * Creates an empty file on disk similar to the 'touch' command on Linux.
+ * A single-line CLI progress bar with percentage, counter, elapsed time and ETA.
  *
- * @return Result code of the create operation: 0 = successful, -1 = failed
+ * The bar redraws itself in place by returning the cursor to the start of the line, so nothing else
+ * should be printed to stdout while it is active. Output looks like this:
+ *
+ * Downloading [================>                       ]  42% 420/1000 00:12 ETA 00:17
  */
-f<int> createFile(string path) {
-    return open(path, MODE_CREATE | MODE_RDWR);
+public type ProgressBar struct {
+    unsigned long total
+    unsigned long current
+    unsigned int width
+    string label
+    char fillChar = '='
+    char headChar = '>'
+    char emptyChar = ' '
+    bool showCounter = true
+    long startMicros
+    long lastRenderMicros
+    int lastRenderPercent = -1
+    unsigned long lastLineLength
+    bool started
+    bool finished
 }
 
 /**
- * Opens a (new) file at the specified path with the specified mode.
+ * Construct a progress bar
  *
- * There are predefined constants for the mode available:
- * MODE_READ, MODE_WRITE, MODE_APPEND,
- * MODE_READ_WRITE, MODE_READ_WRITE_OVERWRITE, MODE_READ_WRITE_APPEND
- *
- * @return File pointer
+ * @param total Number of steps that make up 100 %
+ * @param label Optional label, printed in front of the bar
+ * @param width Number of characters between the brackets
  */
-f<File> openFile(string path, string mode) {
-    FilePtr* fp = fopen(path, mode);
-    // Insert check for pointer being 0 and throw an exception
-    File openedFile = File();
-    return openedFile;
+public p ProgressBar.ctor(unsigned long total, string label = "", unsigned int width = DEFAULT_PROGRESS_BAR_WIDTH) {
+    this.total = total;
+    this.label = label;
+    this.width = width;
 }
 
 /**
- * Closes the file behind the provided file pointer.
+ * Customize the characters the bar is drawn with
  *
- * @return Result code of the close operation: 0 = successful, -1 = failed
+ * @param fillChar Character for the completed part
+ * @param headChar Character at the tip of the completed part
+ * @param emptyChar Character for the remaining part
  */
-f<int> File.close() {
-    return fclose(this.filePtr);
+public p ProgressBar.setStyle(char fillChar, char headChar, char emptyChar) {
+    this.fillChar = fillChar;
+    this.headChar = headChar;
+    this.emptyChar = emptyChar;
 }
 
 /**
- * Reads a singe char from the file.
+ * Show or hide the current/total counter, e.g. if the steps are no meaningful unit for the user
  *
- * @return Char in form of an int, because of EOF = -1.
+ * @param showCounter Show the counter or not
  */
-f<int> File.readChar() {
-    return fgetc(this.filePtr);
+public p ProgressBar.setShowCounter(bool showCounter) {
+    this.showCounter = showCounter;
 }
 
 /**
- * Writes a single character to the file.
+ * Change the label, printed in front of the bar. Takes effect with the next redraw.
  *
- * @return Result code of the write operation: 0 = successful, -1 = failed
+ * @param label New label
  */
-f<int> File.writeChar(char value) {
-    return fputc(cast<int>(value), this.filePtr);
+public p ProgressBar.setLabel(string label) {
+    this.label = label;
 }
 
 /**
- * Writes a string to the file.
+ * Change the number of steps that make up 100 %, e.g. when more work is discovered on the way. The current progress is
+ * clamped to the new total.
  *
- * @return Result code of the write operation: 0 = successful, -1 = failed
+ * @param total New total
  */
-f<int> File.writeString(string value) {
-    return fputs(value, this.filePtr);
+public p ProgressBar.setTotal(unsigned long total) {
+    this.total = total;
+    this.setCurrent(this.current);
 }
 
 /**
- * Returns the size of the file in bytes.
- *
- * @return File size in bytes
+ * Start the progress bar. This resets the clock the ETA is calculated from and draws the initial bar.
+ * Calling it is optional, the first update starts the bar implicitly.
  */
-f<long> File.getSize() {
-    // Remember current cursor position
-    long curPos = ftell(this.filePtr);
-    // Move the cursor to the end of the file
-    fseek(this.filePtr, 0ul, SEEK_END);
-    // Get the cursor position
-    long size = ftell(this.filePtr);
-    // Move cursor back to the remembered position
-    fseek(this.filePtr, curPos, SEEK_SET);
-    return size;
+public p ProgressBar.start() {
+    this.startMicros = getCurrentMicros();
+    this.current = 0ul;
+    this.lastRenderPercent = -1;
+    this.started = true;
+    this.finished = false;
+    this.render(true);
 }
 
 /**
- * Reads a whole file from a given path.
+ * Set the progress to an absolute value. Values above the total are clamped.
  *
- * @return Content in form of a string
+ * @param current Number of completed steps
  */
-f<string> readFile(string path) {
-    // Open the file in read mode
-    File file = openFile(path, MODE_READ);
-    // Read from the file char by char
-    int buffer;
-    string output = "";
-    // ToDo: Uncomment when string += char is defined
-    /*while (buffer = file.readChar()) != EOF {
-        output += (char) buffer;
-    }*/
-    // Close the file
-    file.close();
-    return output;
+public p ProgressBar.update(unsigned long current) {
+    if this.finished { return; }
+    if !this.started { this.start(); }
+    this.setCurrent(current);
+    this.render(false);
 }
 
 /**
- * Writes a string to a file at a given path.
+ * Set the progress to an absolute value without drawing the bar. Values above the total are clamped.
+ * Useful to render the bar yourself via format().
  *
- * @return Result code of the write operation: 0 = successful, -1 = failed
+ * @param current Number of completed steps
  */
-f<int> writeFile(string path, string content) {
-    // Open the file in write mode
-    File file = openFile(path, MODE_WRITE);
-    // Write the string to the file
-    int resultCode = file.writeString(content);
-    // Close the file
-    file.close();
-    return resultCode;
+public p ProgressBar.setCurrent(unsigned long current) {
+    this.current = current > this.total ? this.total : current;
 }
 
 /**
- * Returns the size of the file at the given paths in bytes.
+ * Advance the progress by the given number of steps
  *
- * @return File size in bytes
+ * @param steps Number of steps completed since the last call
  */
-f<long> getFileSize(string path) {
-    // Open the file in read mode
-    File file = openFile(path, MODE_READ);
-    // Get the file size
-    long size = file.getSize();
-    // Close the file
-    file.close();
-    return size;
+public p ProgressBar.tick(unsigned long steps = 1ul) {
+    this.update(this.current + steps);
 }
 
 /**
- * Checks if a file exists. The function also returns true if the specified path points to a directory.
- *
- * @return Existing / not existing
+ * Mark the progress bar as complete, draw it a last time and move the cursor to the next line
  */
-f<bool> fileExists(string path) {
-    return access(path, F_OK) == 0;
+public p ProgressBar.finish() {
+    if this.finished { return; }
+    if !this.started { this.start(); }
+    this.current = this.total;
+    this.render(true);
+    printf("\n");
+    fflush(nil<byte*>);
+    this.finished = true;
 }
 
 /**
- * Checks if the read permissions to a file are given.
- *
- * @return Readable / not readable
+ * Draw the bar right away, e.g. after changing the label. Does nothing if the bar was not started yet or is finished.
  */
-f<bool> fileReadable(string path) {
-    return access(path, R_OK) == 0;
+public p ProgressBar.redraw() {
+    if !this.started || this.finished { return; }
+    this.render(true);
 }
 
 /**
- * Checks if the write permissions to a file are given.
- *
- * @return Writable / not writable
+ * Remove the bar from the console and return the cursor to the start of the line, e.g. to print something else. The
+ * next update draws the bar again.
  */
-f<bool> fileWritable(string path) {
-    return access(path, W_OK) == 0;
+public p ProgressBar.clear() {
+    if this.lastLineLength == 0ul { return; }
+    String blank = String();
+    for unsigned long i = 0ul; i < this.lastLineLength; i++ {
+        blank.append(' ');
+    }
+    printf("\r%s\r", blank.getRaw());
+    fflush(nil<byte*>);
+    this.lastLineLength = 0ul;
+    this.lastRenderPercent = -1;
 }
 
 /**
- * Checks if the execute permissions to a file are given.
+ * Retrieve the total number of steps
  *
- * @return Executable / not executable
+ * @return Total steps
  */
-f<bool> fileExecutable(string path) {
-    return access(path, X_OK) == 0;
+public inline f<unsigned long> ProgressBar.getTotal() {
+    return this.total;
+}
+
+/**
+ * Retrieve the number of completed steps
+ *
+ * @return Completed steps
+ */
+public inline f<unsigned long> ProgressBar.getCurrent() {
+    return this.current;
+}
+
+/**
+ * Retrieve the progress as fraction between 0 and 1
+ *
+ * @return Progress fraction
+ */
+public f<double> ProgressBar.getProgress() {
+    if this.total == 0ul { return 1.0; }
+    return cast<double>(this.current) / cast<double>(this.total);
+}
+
+/**
+ * Retrieve the time elapsed since the bar was started
+ *
+ * @return Elapsed time in microseconds
+ */
+public f<long> ProgressBar.getElapsedMicros() {
+    if !this.started { return 0l; }
+    return getCurrentMicros() - this.startMicros;
+}
+
+/**
+ * Estimate the remaining time, assuming the average rate so far stays constant
+ *
+ * @param elapsedMicros Time elapsed since the start
+ * @return Estimated remaining time in microseconds, or -1 if no estimate is possible yet
+ */
+public f<long> ProgressBar.getEtaMicros(long elapsedMicros) {
+    if this.current >= this.total { return 0l; }
+    if this.current == 0ul || elapsedMicros <= 0l { return -1l; }
+    const double remaining = cast<double>(this.total - this.current);
+    return cast<long>(cast<double>(elapsedMicros) * remaining / cast<double>(this.current));
+}
+
+/**
+ * Build the progress bar line for a given elapsed time, without drawing it
+ *
+ * @param elapsedMicros Time elapsed since the start
+ * @return Formatted progress bar line
+ */
+public f<String> ProgressBar.format(long elapsedMicros) {
+    result = String();
+    if len(this.label) > 0 {
+        result.append(this.label);
+        result.append(' ');
+    }
+
+    // Bar
+    const double progress = this.getProgress();
+    const unsigned long filled = cast<unsigned long>(progress * cast<double>(this.width));
+    result.append('[');
+    for unsigned long i = 0ul; i < this.width; i++ {
+        if i < filled {
+            result.append(this.fillChar);
+        } else if i == filled && filled > 0ul {
+            result.append(this.headChar);
+        } else {
+            result.append(this.emptyChar);
+        }
+    }
+    result.append("] ");
+
+    // Percentage
+    const int percent = cast<int>(progress * 100.0);
+    if percent < 100 { result.append(' '); }
+    if percent < 10 { result.append(' '); }
+    result.append(toString(percent));
+    result.append("% ");
+
+    // Counter
+    if this.showCounter {
+        result.append(toString(cast<long>(this.current)));
+        result.append('/');
+        result.append(toString(cast<long>(this.total)));
+        result.append(' ');
+    }
+
+    // Elapsed time and ETA
+    result.append(formatDuration(elapsedMicros));
+    result.append(" ETA ");
+    result.append(formatDuration(this.getEtaMicros(elapsedMicros)));
+}
+
+/**
+ * Draw the progress bar, unless the last draw was too recent and the percentage did not change
+ *
+ * @param force Draw regardless of the redraw throttling
+ */
+p ProgressBar.render(bool force) {
+    const long now = getCurrentMicros();
+    const int percent = cast<int>(this.getProgress() * 100.0);
+    if !force && percent == this.lastRenderPercent && now - this.lastRenderMicros < MIN_REDRAW_INTERVAL_MICROS {
+        return;
+    }
+    this.lastRenderMicros = now;
+    this.lastRenderPercent = percent;
+
+    String line = this.format(now - this.startMicros);
+    const unsigned long lineLength = line.getLength();
+    // Overwrite leftovers of a longer previous line
+    for unsigned long i = lineLength; i < this.lastLineLength; i++ {
+        line.append(' ');
+    }
+    this.lastLineLength = lineLength;
+    printf("\r%s", line.getRaw());
+    fflush(nil<byte*>);
+}
+
+/**
+ * Format a duration as mm:ss, or hh:mm:ss if it is one hour or longer
+ *
+ * @param micros Duration in microseconds, negative for unknown
+ * @return Formatted duration, or --:-- if unknown
+ */
+public f<String> formatDuration(long micros) {
+    if micros < 0l { return String("--:--"); }
+    const long totalSecs = micros / 1000000l;
+    const long hours = totalSecs / 3600l;
+    const long minutes = (totalSecs / 60l) % 60l;
+    const long seconds = totalSecs % 60l;
+    result = String();
+    if hours > 0l {
+        result.append(toString(hours));
+        result.append(':');
+    }
+    appendTwoDigits(result, minutes);
+    result.append(':');
+    appendTwoDigits(result, seconds);
+}
+
+/**
+ * Append a number to a string, zero-padded to two digits
+ */
+p appendTwoDigits(String& output, long value) {
+    if value < 10l { output.append('0'); }
+    output.append(toString(value));
+}
+
+/**
+ * Check whether stdout is attached to a terminal. A progress bar should usually only be shown if it is, because the
+ * carriage returns it uses to redraw itself clutter redirected output.
+ *
+ * @return Terminal or not
+ */
+public f<bool> isStdoutTerminal() {
+    return isTerminalFd(STDOUT_FD);
 }
