@@ -64,7 +64,7 @@ test("builtins", async () => {
 
 test("names may start with an underscore", async () => {
   for (const name of ["_", "_x", "__unknown", "my_var", "x1"]) {
-    assert.deepStrictEqual(await tokenize(name), [[name, "variable"]]);
+    assert.deepStrictEqual(await tokenize(name), [[name, "variable.other"]]);
   }
 });
 
@@ -87,7 +87,7 @@ test("escapes in strings", async () => {
     ['"a', "string"],
     ['\\t\\"', "constant.character.escape"],
     ['b"', "string"],
-    ["x", "variable"],
+    ["x", "variable.other"],
   ]);
 });
 
@@ -101,4 +101,16 @@ test("char literals", async () => {
     ]);
   }
   assert.deepStrictEqual(await tokenize("'ab'"), [["'ab'", "invalid"]]);
+});
+
+test("types, functions and variables are told apart", async () => {
+  const scopes = Object.fromEntries(await tokenize("Vector<T> list = this.getList<int>(items[index], MAX_SIZE);"));
+  assert.strictEqual(scopes.Vector, "entity.name.type");
+  assert.strictEqual(scopes.T, "entity.name.type");
+  assert.strictEqual(scopes.this, "variable.language");
+  assert.strictEqual(scopes.getList, "entity.name.function");
+  assert.strictEqual(scopes.list, "variable.other");
+  assert.strictEqual(scopes.items, "variable.other");
+  assert.strictEqual(scopes.index, "variable.other");
+  assert.strictEqual(scopes.MAX_SIZE, "variable.other.constant");
 });

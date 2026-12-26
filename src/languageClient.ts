@@ -1,7 +1,13 @@
 "use strict";
 
 import { ChildProcess, spawn } from "child_process";
-import { CloseAction, LanguageClient, LanguageClientOptions, ServerOptions, State } from "vscode-languageclient/node";
+import {
+  CloseAction,
+  LanguageClient,
+  LanguageClientOptions,
+  ServerOptions,
+  State,
+} from "vscode-languageclient/node";
 import vscode = require("vscode");
 
 const START_TIMEOUT_MS = 10000;
@@ -22,7 +28,11 @@ export class SpiceLanguageServer {
    * @param outputChannel Output channel for the logs of the server
    * @param onGiveUp Called, if the server crashes too often to be restarted again
    */
-  constructor(compilerPath: string, outputChannel: vscode.LogOutputChannel, onGiveUp: () => void) {
+  constructor(
+    compilerPath: string,
+    outputChannel: vscode.LogOutputChannel,
+    onGiveUp: () => void,
+  ) {
     // Spawn the process here, to be able to kill it, if it does not answer
     const serverOptions: ServerOptions = () => this.spawnServer(compilerPath);
     const clientOptions: LanguageClientOptions = {
@@ -30,7 +40,8 @@ export class SpiceLanguageServer {
       outputChannel,
       initializationFailedHandler: () => false,
       errorHandler: {
-        error: (error, message, count) => defaultErrorHandler.error(error, message, count),
+        error: (error, message, count) =>
+          defaultErrorHandler.error(error, message, count),
         closed: async () => {
           // Do not restart a server, that was stopped or never came up
           if (this.stopped || !this.started) {
@@ -44,7 +55,12 @@ export class SpiceLanguageServer {
         },
       },
     };
-    this.client = new LanguageClient("spice", "Spice Language Server", serverOptions, clientOptions);
+    this.client = new LanguageClient(
+      "spice",
+      "Spice Language Server",
+      serverOptions,
+      clientOptions,
+    );
     const defaultErrorHandler = this.client.createDefaultErrorHandler();
   }
 
@@ -52,7 +68,9 @@ export class SpiceLanguageServer {
    * Start the server. Fails, if it exits or does not answer in time
    */
   async start(): Promise<void> {
-    const failure = new Promise<never>((_resolve, reject) => (this.failStart = reject));
+    const failure = new Promise<never>(
+      (_resolve, reject) => (this.failStart = reject),
+    );
     await Promise.race([this.client.start(), failure]);
     this.started = true;
   }
@@ -91,7 +109,11 @@ export class SpiceLanguageServer {
 
     // Also applies to restarts after a crash
     const deadline = setTimeout(() => {
-      this.failStart(new Error(`The language server did not answer within ${START_TIMEOUT_MS / 1000} s`));
+      this.failStart(
+        new Error(
+          `The language server did not answer within ${START_TIMEOUT_MS / 1000} s`,
+        ),
+      );
       server.kill("SIGKILL");
     }, START_TIMEOUT_MS);
     const listener = this.client.onDidChangeState((event) => {
@@ -109,7 +131,11 @@ export class SpiceLanguageServer {
     });
     server.on("exit", (code, signal) => {
       settle();
-      this.failStart(new Error(`The language server exited during startup (${signal ?? `exit code ${code}`})`));
+      this.failStart(
+        new Error(
+          `The language server exited during startup (${signal ?? `exit code ${code}`})`,
+        ),
+      );
     });
     return Promise.resolve(server);
   }
