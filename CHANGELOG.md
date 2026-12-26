@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Require VS Code 1.150 or newer
 - Update the syntax highlighting: `union`, `static_assert`, `main`, the current builtins and all number literals. Fix strings and char literals that ran into the next ones and names that start with `_`
 - Highlight types, function calls, constants and `this` differently from variables, also within brackets
 - Initial release
