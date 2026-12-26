@@ -38,3 +38,6 @@ jobs:
           npm i -g esbuild
           npm i
           npm run compile
+
+      - name: Test grammar
+        run: npm run test:grammar
