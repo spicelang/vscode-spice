@@ -137,9 +137,33 @@
         </dict>
         <dict>
           <key>match</key>
-          <string>([a-zA-Z_][0-9a-zA-Z_]*)</string>
+          <string>\bthis\b</string>
           <key>name</key>
-          <string>variable.spice</string>
+          <string>variable.language.spice</string>
+        </dict>
+        <dict>
+          <key>match</key>
+          <string>\b(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{2,}[0-9]*)\b</string>
+          <key>name</key>
+          <string>variable.other.constant.spice</string>
+        </dict>
+        <dict>
+          <key>match</key>
+          <string>\b[A-Z][0-9a-zA-Z_]*</string>
+          <key>name</key>
+          <string>entity.name.type.spice</string>
+        </dict>
+        <dict>
+          <key>match</key>
+          <string>\b[a-zA-Z_][0-9a-zA-Z_]*(?=\s*(?:&lt;[^&lt;&gt;()=;&amp;|]*&gt;)?\()</string>
+          <key>name</key>
+          <string>entity.name.function.spice</string>
+        </dict>
+        <dict>
+          <key>match</key>
+          <string>[a-zA-Z_][0-9a-zA-Z_]*</string>
+          <key>name</key>
+          <string>variable.other.spice</string>
         </dict>
         <dict>
           <key>match</key>
@@ -218,7 +242,7 @@
       <array> 
         <dict>
           <key>include</key>
-          <string>#integer</string>
+          <string>#main</string>
         </dict>
        </array>
     </dict>
