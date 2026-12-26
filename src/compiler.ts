@@ -56,7 +56,10 @@ export function probeCompiler(compilerPath: string): Promise<ProbeResult> {
       } else if (error.code === "ENOENT") {
         resolve({ support: CompilerSupport.NotFound });
       } else {
-        resolve({ support: CompilerSupport.ProbeFailed, reason: error.message });
+        resolve({
+          support: CompilerSupport.ProbeFailed,
+          reason: error.message,
+        });
       }
     });
   });
