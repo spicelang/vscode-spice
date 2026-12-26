@@ -18,12 +18,14 @@ This VS Code Spice extension provides language support for the [Spice programmin
 ## Features
 - Syntax highlighting
 - Errors and warnings of the compiler
+- Highlighting of the uses of the name at the cursor
 - Snippet support
 - Formatting with the formatter of the Spice compiler (`spice format`)
 
 ## Language server
 The extension starts the language server of the Spice compiler (`spice lsp`). It reports the errors and warnings of the
-compiler when you open or save a file.
+compiler when you open or save a file. With a compiler that supports it, it also highlights the declaration and the uses
+of the name at the cursor in the same file.
 
 After updating the compiler, run the command "Spice: Restart Language Server".
 
